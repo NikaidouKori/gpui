@@ -1426,6 +1426,22 @@ pub struct Backdrop {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
+    /// Width of the refractive lens rim in scaled pixels. Zero disables liquid glass refraction.
+    pub refraction_height: f32,
+    /// Strength of the lens refraction displacement in scaled pixels.
+    pub refraction_amount: f32,
+    /// Radial depth curvature blend (0 = flat edge normal, 1 = spherical lens depth).
+    pub depth_effect: f32,
+    /// 7-tap spectral chromatic aberration strength (0 = disabled).
+    pub chromatic_aberration: f32,
+    /// Saturation multiplier (0 or 1 = unchanged, e.g. 1.5 for vibrancy).
+    pub vibrancy: f32,
+    /// Directional rim specular highlight intensity (0 = disabled).
+    pub highlight_intensity: f32,
+    /// Highlight light direction angle in radians.
+    pub highlight_angle: f32,
+    /// Highlight rim thickness in scaled pixels.
+    pub highlight_width: f32,
 }
 
 impl From<Backdrop> for Primitive {

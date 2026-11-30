@@ -298,6 +298,9 @@ pub struct Style {
     /// Blur whatever is painted behind this element
     pub backdrop_blur: Option<Pixels>,
 
+    /// Apply a liquid glass refraction, vibrancy, and rim highlight effect to the backdrop
+    pub liquid_glass: Option<LiquidGlass>,
+
     /// Draw this element and its subtree offscreen, and put the result through these effects
     pub filter: LayerFilter,
 
@@ -846,8 +849,14 @@ impl Style {
 
         window.paint_drop_shadows(bounds, corner_radii, smoothing, &self.box_shadow);
 
-        if let Some(blur) = self.backdrop_blur {
-            window.paint_backdrop(bounds, corner_radii, smoothing, blur);
+        if self.backdrop_blur.is_some() || self.liquid_glass.is_some() {
+            window.paint_backdrop_with_glass(
+                bounds,
+                corner_radii,
+                smoothing,
+                self.backdrop_blur.unwrap_or(Pixels::ZERO),
+                self.liquid_glass,
+            );
         }
 
         let background_color = self.background.as_ref().and_then(Fill::color);
@@ -954,6 +963,7 @@ impl Default for Style {
             corner_smoothing: 0.,
             box_shadow: Default::default(),
             backdrop_blur: None,
+            liquid_glass: None,
             filter: LayerFilter::default(),
             text: TextStyleRefinement::default(),
             mouse_cursor: None,
@@ -969,6 +979,92 @@ impl Default for Style {
             #[cfg(debug_assertions)]
             debug_below: false,
         }
+    }
+}
+
+/// Liquid glass backdrop lens parameters, ported from AndroidLiquidGlass.
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LiquidGlass {
+    /// Width of the refractive rim around the element's edge.
+    pub refraction_height: Pixels,
+    /// Strength of the inward lens refraction displacement.
+    pub refraction_amount: Pixels,
+    /// Blend between edge-only normal (0.0) and radial spherical lens depth (1.0).
+    pub depth_effect: f32,
+    /// 7-tap spectral chromatic aberration strength (0.0 = disabled, 1.0 = full).
+    pub chromatic_aberration: f32,
+    /// Backdrop color saturation multiplier (1.0 = unchanged, 1.5 = default vibrancy).
+    pub vibrancy: f32,
+    /// Directional specular rim highlight intensity (0.0..=1.0).
+    pub highlight_intensity: f32,
+    /// Light direction angle in radians for the rim highlight (default: 45 deg).
+    pub highlight_angle: f32,
+    /// Thickness of the specular rim highlight stroke.
+    pub highlight_width: Pixels,
+}
+
+impl Default for LiquidGlass {
+    fn default() -> Self {
+        Self {
+            refraction_height: px(20.),
+            refraction_amount: px(36.),
+            depth_effect: 1.0,
+            chromatic_aberration: 0.0,
+            vibrancy: 1.5,
+            highlight_intensity: 0.5,
+            highlight_angle: std::f32::consts::FRAC_PI_4,
+            highlight_width: px(1.5),
+        }
+    }
+}
+
+impl LiquidGlass {
+    /// Sets the width of the refractive rim around the element's edge.
+    pub fn refraction_height(mut self, height: Pixels) -> Self {
+        self.refraction_height = height;
+        self
+    }
+
+    /// Sets the strength of the inward lens refraction displacement.
+    pub fn refraction_amount(mut self, amount: Pixels) -> Self {
+        self.refraction_amount = amount;
+        self
+    }
+
+    /// Sets the spherical lens depth blend (0.0 to 1.0).
+    pub fn depth_effect(mut self, depth: f32) -> Self {
+        self.depth_effect = depth;
+        self
+    }
+
+    /// Sets the 7-tap spectral chromatic aberration strength (0.0 = off, 1.0 = full).
+    pub fn chromatic_aberration(mut self, amount: f32) -> Self {
+        self.chromatic_aberration = amount;
+        self
+    }
+
+    /// Sets the backdrop saturation multiplier (1.0 = unchanged, 1.5 = vibrant).
+    pub fn vibrancy(mut self, vibrancy: f32) -> Self {
+        self.vibrancy = vibrancy;
+        self
+    }
+
+    /// Sets the directional specular rim highlight intensity (0.0 to 1.0).
+    pub fn highlight_intensity(mut self, intensity: f32) -> Self {
+        self.highlight_intensity = intensity;
+        self
+    }
+
+    /// Sets the directional specular rim highlight angle in degrees.
+    pub fn highlight_angle_deg(mut self, degrees: f32) -> Self {
+        self.highlight_angle = degrees.to_radians();
+        self
+    }
+
+    /// Sets the specular rim highlight thickness.
+    pub fn highlight_width(mut self, width: Pixels) -> Self {
+        self.highlight_width = width;
+        self
     }
 }
 

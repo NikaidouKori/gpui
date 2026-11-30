@@ -1,3 +1,7 @@
+// Modified from sonorahq/gpui (Apache-2.0): added Liquid Glass backdrop refraction,
+// chromatic dispersion, vibrancy, and directional rim highlight effects ported from
+// Kyant0/AndroidLiquidGlass (https://github.com/Kyant0/AndroidLiquidGlass, Apache-2.0).
+
 #include "alpha_correction.hlsl"
 
 cbuffer GlobalParams: register(b0) {
@@ -1367,6 +1371,14 @@ struct Backdrop {
     Bounds bounds;
     Bounds content_mask;
     Corners corner_radii;
+    float refraction_height;
+    float refraction_amount;
+    float depth_effect;
+    float chromatic_aberration;
+    float vibrancy;
+    float highlight_intensity;
+    float highlight_angle;
+    float highlight_width;
 };
 
 struct BackdropVertexOutput {
@@ -1400,12 +1412,140 @@ BackdropVertexOutput backdrop_vertex(uint vertex_id: SV_VertexID, uint instance_
 // covers; over a see-through window laying it over left `a + a(1 - a)` where the window asked
 // for `a`. The mix is two draws over one instance buffer: `backdrop_punch_fragment` for
 // `dst *= (1 - k)`, then this one, added on top.
+// Liquid Glass SDF, refraction, 7-band chromatic dispersion, vibrancy, and rim highlight helpers
+// ported and adapted from Kyant0/AndroidLiquidGlass
+// (https://github.com/Kyant0/AndroidLiquidGlass), licensed under the Apache License, Version 2.0.
+float lg_radius_at(float2 centered_coord, Corners radii) {
+    if (centered_coord.x >= 0.0) {
+        return (centered_coord.y <= 0.0) ? radii.top_right : radii.bottom_right;
+    } else {
+        return (centered_coord.y <= 0.0) ? radii.top_left : radii.bottom_left;
+    }
+}
+
+float lg_sd_rounded_rect(float2 coord, float2 half_size, float radius) {
+    float2 corner_coord = abs(coord) - (half_size - float2(radius, radius));
+    float outside = length(max(corner_coord, 0.0)) - radius;
+    float inside = min(max(corner_coord.x, corner_coord.y), 0.0);
+    return outside + inside;
+}
+
+float2 lg_grad_sd_rounded_rect(float2 coord, float2 half_size, float radius) {
+    float2 corner_coord = abs(coord) - (half_size - float2(radius, radius));
+    if (corner_coord.x >= 0.0 || corner_coord.y >= 0.0) {
+        float2 clamped = max(corner_coord, 0.0);
+        float len = length(clamped);
+        return sign(coord) * (len > 1e-5 ? (clamped / len) : float2(0.0, 0.0));
+    } else {
+        float grad_x = step(corner_coord.y, corner_coord.x);
+        return sign(coord) * float2(grad_x, 1.0 - grad_x);
+    }
+}
+
+float lg_circle_map(float x) {
+    float cx = saturate(x);
+    return 1.0 - sqrt(max(0.0, 1.0 - cx * cx));
+}
+
+float4 lg_sample_backdrop(float2 coord) {
+    float2 uv = clamp(coord / global_viewport_size, float2(0.0, 0.0), float2(1.0, 1.0));
+    return t_sprite.Sample(s_sprite, uv);
+}
+
 float4 backdrop_fragment(BackdropFragmentInput input): SV_Target {
     Backdrop backdrop = backdrops[input.backdrop_id];
     float2 position = input.position.xy;
-    float4 sampled = t_sprite.Sample(s_sprite, position / global_viewport_size);
     float distance = quad_sdf(position, backdrop.bounds, backdrop.corner_radii, backdrop.corner_smoothing);
     float coverage = saturate(0.5 - distance);
+
+    float2 half_size = backdrop.bounds.size * 0.5;
+    float2 centered_coord = (position - backdrop.bounds.origin) - half_size;
+    float max_radius = min(half_size.x, half_size.y);
+    float radius = min(lg_radius_at(centered_coord, backdrop.corner_radii), max_radius);
+    float grad_radius = min(radius * 1.5, max_radius);
+
+    float4 sampled;
+    if (backdrop.refraction_height > 0.0 && backdrop.refraction_amount != 0.0) {
+        float sd = lg_sd_rounded_rect(centered_coord, half_size, radius);
+        if (-sd >= backdrop.refraction_height) {
+            sampled = lg_sample_backdrop(position);
+        } else {
+            sd = min(sd, 0.0);
+            float d = lg_circle_map(1.0 - (-sd) / backdrop.refraction_height) * (-backdrop.refraction_amount);
+            float center_len = length(centered_coord);
+            float2 center_dir = (center_len > 1e-5) ? (centered_coord / center_len) : float2(0.0, 0.0);
+            float2 raw_grad = lg_grad_sd_rounded_rect(centered_coord, half_size, grad_radius)
+                + backdrop.depth_effect * center_dir;
+            float grad_len = length(raw_grad);
+            float2 grad = (grad_len > 1e-5) ? (raw_grad / grad_len) : float2(0.0, 0.0);
+            float2 refracted_coord = position + d * grad;
+
+            if (backdrop.chromatic_aberration > 0.0) {
+                float dispersion_intensity = backdrop.chromatic_aberration
+                    * ((centered_coord.x * centered_coord.y) / max(half_size.x * half_size.y, 1.0));
+                float2 dispersed_coord = d * grad * dispersion_intensity;
+
+                float4 color = float4(0.0, 0.0, 0.0, 0.0);
+
+                float4 red = lg_sample_backdrop(refracted_coord + dispersed_coord);
+                color.r += red.r / 3.5;
+                color.a += red.a / 7.0;
+
+                float4 orange = lg_sample_backdrop(refracted_coord + dispersed_coord * (2.0 / 3.0));
+                color.r += orange.r / 3.5;
+                color.g += orange.g / 7.0;
+                color.a += orange.a / 7.0;
+
+                float4 yellow = lg_sample_backdrop(refracted_coord + dispersed_coord * (1.0 / 3.0));
+                color.r += yellow.r / 3.5;
+                color.g += yellow.g / 3.5;
+                color.a += yellow.a / 7.0;
+
+                float4 green = lg_sample_backdrop(refracted_coord);
+                color.g += green.g / 3.5;
+                color.a += green.a / 7.0;
+
+                float4 cyan = lg_sample_backdrop(refracted_coord - dispersed_coord * (1.0 / 3.0));
+                color.g += cyan.g / 3.5;
+                color.b += cyan.b / 3.0;
+                color.a += cyan.a / 7.0;
+
+                float4 blue = lg_sample_backdrop(refracted_coord - dispersed_coord * (2.0 / 3.0));
+                color.b += blue.b / 3.0;
+                color.a += blue.a / 7.0;
+
+                float4 purple = lg_sample_backdrop(refracted_coord - dispersed_coord);
+                color.r += purple.r / 7.0;
+                color.b += purple.b / 3.0;
+                color.a += purple.a / 7.0;
+
+                sampled = color;
+            } else {
+                sampled = lg_sample_backdrop(refracted_coord);
+            }
+        }
+    } else {
+        sampled = t_sprite.Sample(s_sprite, position / global_viewport_size);
+    }
+
+    // Vibrancy (ColorFilter.kt saturation matrix, operating on unpremultiplied RGB)
+    if (backdrop.vibrancy > 0.0 && abs(backdrop.vibrancy - 1.0) > 0.001 && sampled.a > 1e-5) {
+        float3 rgb = sampled.rgb / sampled.a;
+        float luma = dot(rgb, float3(0.213, 0.715, 0.072));
+        rgb = saturate(lerp(float3(luma, luma, luma), rgb, backdrop.vibrancy));
+        sampled.rgb = rgb * sampled.a;
+    }
+
+    // Directional rim specular highlight (DefaultHighlightShaderString)
+    if (backdrop.highlight_intensity > 0.0 && backdrop.highlight_width > 0.0) {
+        float rim = smoothstep(-backdrop.highlight_width - 0.75, -backdrop.highlight_width + 0.25, distance);
+        float2 grad = lg_grad_sd_rounded_rect(centered_coord, half_size, grad_radius);
+        float2 light_normal = float2(cos(backdrop.highlight_angle), sin(backdrop.highlight_angle));
+        float directional = abs(dot(grad, light_normal));
+        float hl = directional * rim * backdrop.highlight_intensity;
+        sampled.rgb += float3(hl, hl, hl);
+        sampled.a = saturate(sampled.a + hl * 0.5);
+    }
 
     return sampled * coverage * backdrop.opacity;
 }

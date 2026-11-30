@@ -5455,9 +5455,21 @@ impl Window {
         corner_smoothing: f32,
         blur: Pixels,
     ) {
+        self.paint_backdrop_with_glass(bounds, corner_radii, corner_smoothing, blur, None);
+    }
+
+    /// Paints a backdrop blur and/or liquid glass lens effect behind `bounds`.
+    pub fn paint_backdrop_with_glass(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        corner_smoothing: f32,
+        blur: Pixels,
+        liquid_glass: Option<crate::LiquidGlass>,
+    ) {
         self.invalidator.debug_assert_paint();
 
-        if blur <= Pixels::ZERO {
+        if blur <= Pixels::ZERO && liquid_glass.is_none() {
             return;
         }
 
@@ -5470,16 +5482,34 @@ impl Window {
                 ScaledPixels((self.viewport_size.height.0 * scale_factor).round()),
             ),
         );
+        let glass = liquid_glass.unwrap_or(crate::LiquidGlass {
+            refraction_height: Pixels::ZERO,
+            refraction_amount: Pixels::ZERO,
+            depth_effect: 0.,
+            chromatic_aberration: 0.,
+            vibrancy: 0.,
+            highlight_intensity: 0.,
+            highlight_angle: 0.,
+            highlight_width: Pixels::ZERO,
+        });
         self.next_frame.scene.insert_primitive(Backdrop {
             order: 0,
             corner_smoothing,
-            blur: blur.0 * scale_factor,
+            blur: blur.0.max(0.) * scale_factor,
             opacity: self.element_opacity(),
             bounds: self.snap_bounds(bounds),
             content_mask: ContentMask {
                 bounds: self.snapped_content_mask().bounds.intersect(&visible),
             },
             corner_radii: corner_radii.scale(scale_factor),
+            refraction_height: glass.refraction_height.0.max(0.) * scale_factor,
+            refraction_amount: glass.refraction_amount.0 * scale_factor,
+            depth_effect: glass.depth_effect,
+            chromatic_aberration: glass.chromatic_aberration.max(0.),
+            vibrancy: glass.vibrancy,
+            highlight_intensity: glass.highlight_intensity.clamp(0., 1.),
+            highlight_angle: glass.highlight_angle,
+            highlight_width: glass.highlight_width.0.max(0.) * scale_factor,
         });
     }
 

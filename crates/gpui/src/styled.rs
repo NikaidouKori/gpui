@@ -606,6 +606,12 @@ pub trait Styled: Sized {
         self
     }
 
+    /// Applies a liquid glass lens refraction, vibrancy, and rim highlight to the backdrop.
+    fn liquid_glass(mut self, glass: crate::LiquidGlass) -> Self {
+        self.style().liquid_glass = Some(glass);
+        self
+    }
+
     /// Sets the font weight of this element
     ///
     /// This value cascades to its child elements.

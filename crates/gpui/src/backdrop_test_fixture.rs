@@ -44,6 +44,7 @@ pub fn scene(depth: usize, blur: f32, background_in_layer: bool) -> Scene {
         bounds,
         content_mask: ContentMask { bounds: full },
         corner_radii: Corners::default(),
+        ..Default::default()
     });
     for _ in 0..depth {
         scene.pop_filter();

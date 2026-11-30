@@ -819,13 +819,16 @@ impl DirectXRenderer {
     }
 
     /// Flattens open layers in source coordinates without changing their eventual composites.
+    /// When `force_copy` is true, copies `FilterTarget::Frame` into `FilterTarget::Backdrop` even
+    /// at depth 0 so callers that skip `blur_source` do not bind `Frame` as both RTV and SRV.
     fn backdrop_source(
         &mut self,
         depth: usize,
         clip: Option<Bounds<ScaledPixels>>,
+        force_copy: bool,
     ) -> Result<Option<ID3D11ShaderResourceView>> {
         let frame = self.filter_target(FilterTarget::Frame)?;
-        if depth == 0 {
+        if depth == 0 && !force_copy {
             return Ok(frame.source);
         }
         let target = self.filter_target(FilterTarget::Backdrop)?;
@@ -896,9 +899,20 @@ impl DirectXRenderer {
     ) -> Result<()> {
         let frame = self.backdrop_source(
             stack.len(),
-            clip.map(|clip| clip.dilate(BlurPasses::for_sigma(sigma).source_margin())),
+            clip.map(|clip| {
+                if sigma > 0. {
+                    clip.dilate(BlurPasses::for_sigma(sigma).source_margin())
+                } else {
+                    clip
+                }
+            }),
+            sigma <= 0.,
         )?;
-        let blurred = self.blur_source(frame, None, sigma, clip)?;
+        let blurred = if sigma > 0. {
+            self.blur_source(frame, None, sigma, clip)?
+        } else {
+            frame
+        };
         self.resume_target(stack, mirrored)?;
 
         let (_, device_context, sampler, batch_params) = self.pipeline_handles()?;
