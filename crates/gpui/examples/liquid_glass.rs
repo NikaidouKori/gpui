@@ -1,7 +1,7 @@
-//! Interactive Liquid Glass playground ported from Kyant0/AndroidLiquidGlass
-//! (https://github.com/Kyant0/AndroidLiquidGlass, Apache-2.0) to GPUI's Windows DirectX
-//! backdrop shader, including LiquidToggle and LiquidSlider with damped spring physics
-//! and velocity squash-and-stretch.
+//! Interactive Liquid Glass playground for GPUI's Windows DirectX backdrop shader.
+//! The Liquid Glass shader is ported from 0kzh/glisse (https://github.com/0kzh/glisse, MIT);
+//! the example's LiquidToggle and LiquidSlider damped spring drag physics are adapted from
+//! Kyant0/AndroidLiquidGlass (https://github.com/Kyant0/AndroidLiquidGlass, Apache-2.0).
 
 use std::time::Instant;
 
@@ -363,7 +363,7 @@ impl LiquidGlassPlayground {
             LiquidGlass::default()
                 .refraction_height(px((amount * 0.5).max(8.0)))
                 .refraction_amount(px(amount))
-                .depth_effect(1.0)
+                .zoom(1.0)
                 .chromatic_aberration(dispersion)
                 .vibrancy(1.5)
                 .highlight_intensity(0.6)
@@ -415,11 +415,11 @@ impl LiquidGlassPlayground {
                 LiquidGlass::default()
                     .refraction_height(px(6.0 * press))
                     .refraction_amount(px(12.0 * press))
-                    .depth_effect(0.8)
-                    .chromatic_aberration(0.9 * press)
-                    .vibrancy(1.4)
-                    .highlight_intensity(0.75 * press)
-                    .highlight_width(px(1.25)),
+                    .zoom(lerp(1.0, 0.8, press))
+                    .chromatic_aberration(0.5 * press)
+                    .vibrancy(1.45)
+                    .highlight_intensity(0.9 * press)
+                    .highlight_width(px(1.5)),
             );
         }
 
@@ -505,11 +505,11 @@ impl LiquidGlassPlayground {
                 LiquidGlass::default()
                     .refraction_height(px(10.0 * press))
                     .refraction_amount(px(14.0 * press))
-                    .depth_effect(0.85)
-                    .chromatic_aberration(0.95 * press)
-                    .vibrancy(1.45)
-                    .highlight_intensity(0.75 * press)
-                    .highlight_width(px(1.25)),
+                    .zoom(lerp(1.0, 1.08, press))
+                    .chromatic_aberration(-0.4 * press)
+                    .vibrancy(1.5)
+                    .highlight_intensity(0.9 * press)
+                    .highlight_width(px(1.5)),
             );
         }
 
@@ -813,7 +813,7 @@ impl Render for LiquidGlassPlayground {
                                         div()
                                             .text_sm()
                                             .text_color(Hsla::white().opacity(0.9))
-                                            .child("Ported directly from AndroidLiquidGlass AGSL shaders & DampedDragAnimation."),
+                                            .child("Bevel refraction, 7-tap triangular dispersion & key/fill rim highlight ported from 0kzh/glisse (MIT)."),
                                     ),
                             ),
                     )

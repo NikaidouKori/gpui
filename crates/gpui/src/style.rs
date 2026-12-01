@@ -982,24 +982,26 @@ impl Default for Style {
     }
 }
 
-/// Liquid glass backdrop lens parameters, ported from AndroidLiquidGlass.
+/// Liquid glass backdrop lens parameters, ported from `0kzh/glisse` (MIT).
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LiquidGlass {
-    /// Width of the refractive rim around the element's edge.
+    /// Width of the refractive bevel around the element's edge (`depth`).
     pub refraction_height: Pixels,
-    /// Strength of the inward lens refraction displacement.
+    /// Strength of the inward bevel pull at the rim (`bend`).
     pub refraction_amount: Pixels,
-    /// Blend between edge-only normal (0.0) and radial spherical lens depth (1.0).
-    pub depth_effect: f32,
-    /// 7-tap spectral chromatic aberration strength (0.0 = disabled, 1.0 = full).
+    /// Lens magnification factor (`zoom`, 1.0 = unchanged, >1.0 zooms in, <1.0 zooms out).
+    pub zoom: f32,
+    /// 7-tap spectral chromatic dispersion strength (`0.0` = disabled; negative flips red/blue).
     pub chromatic_aberration: f32,
-    /// Backdrop color saturation multiplier (1.0 = unchanged, 1.5 = default vibrancy).
+    /// Backdrop color saturation multiplier (`1.0` = unchanged, `1.5` = default vibrancy).
     pub vibrancy: f32,
-    /// Directional specular rim highlight intensity (0.0..=1.0).
+    /// Highlight-clamped brightness gain applied before saturation (`1.0` = unchanged).
+    pub gain: f32,
+    /// Directional key/fill rim highlight intensity (`0.0..=1.0`).
     pub highlight_intensity: f32,
-    /// Light direction angle in radians for the rim highlight (default: 45 deg).
+    /// Light direction angle in radians for the key/fill rim highlight (default: 45 deg, upper-left key).
     pub highlight_angle: f32,
-    /// Thickness of the specular rim highlight stroke.
+    /// Thickness of the crisp specular rim edge line.
     pub highlight_width: Pixels,
 }
 
@@ -1008,9 +1010,10 @@ impl Default for LiquidGlass {
         Self {
             refraction_height: px(20.),
             refraction_amount: px(36.),
-            depth_effect: 1.0,
-            chromatic_aberration: 0.0,
+            zoom: 1.0,
+            chromatic_aberration: 0.6,
             vibrancy: 1.5,
+            gain: 1.0,
             highlight_intensity: 0.5,
             highlight_angle: std::f32::consts::FRAC_PI_4,
             highlight_width: px(1.5),
@@ -1019,49 +1022,55 @@ impl Default for LiquidGlass {
 }
 
 impl LiquidGlass {
-    /// Sets the width of the refractive rim around the element's edge.
+    /// Sets the width of the refractive bevel around the element's edge.
     pub fn refraction_height(mut self, height: Pixels) -> Self {
         self.refraction_height = height;
         self
     }
 
-    /// Sets the strength of the inward lens refraction displacement.
+    /// Sets the strength of the inward bevel pull at the rim.
     pub fn refraction_amount(mut self, amount: Pixels) -> Self {
         self.refraction_amount = amount;
         self
     }
 
-    /// Sets the spherical lens depth blend (0.0 to 1.0).
-    pub fn depth_effect(mut self, depth: f32) -> Self {
-        self.depth_effect = depth;
+    /// Sets the lens magnification factor (`0.25..=8.0`, `1.0` = unchanged).
+    pub fn zoom(mut self, zoom: f32) -> Self {
+        self.zoom = zoom;
         self
     }
 
-    /// Sets the 7-tap spectral chromatic aberration strength (0.0 = off, 1.0 = full).
+    /// Sets the 7-tap spectral chromatic dispersion strength (`0.0` = off; negative flips red/blue).
     pub fn chromatic_aberration(mut self, amount: f32) -> Self {
         self.chromatic_aberration = amount;
         self
     }
 
-    /// Sets the backdrop saturation multiplier (1.0 = unchanged, 1.5 = vibrant).
+    /// Sets the backdrop saturation multiplier (`1.0` = unchanged, `1.5` = vibrant).
     pub fn vibrancy(mut self, vibrancy: f32) -> Self {
         self.vibrancy = vibrancy;
         self
     }
 
-    /// Sets the directional specular rim highlight intensity (0.0 to 1.0).
+    /// Sets the highlight-clamped brightness gain applied before saturation (`1.0` = unchanged).
+    pub fn gain(mut self, gain: f32) -> Self {
+        self.gain = gain;
+        self
+    }
+
+    /// Sets the directional key/fill rim highlight intensity (`0.0..=1.0`).
     pub fn highlight_intensity(mut self, intensity: f32) -> Self {
         self.highlight_intensity = intensity;
         self
     }
 
-    /// Sets the directional specular rim highlight angle in degrees.
+    /// Sets the directional key/fill rim highlight angle in degrees.
     pub fn highlight_angle_deg(mut self, degrees: f32) -> Self {
         self.highlight_angle = degrees.to_radians();
         self
     }
 
-    /// Sets the specular rim highlight thickness.
+    /// Sets the crisp specular rim edge line thickness.
     pub fn highlight_width(mut self, width: Pixels) -> Self {
         self.highlight_width = width;
         self

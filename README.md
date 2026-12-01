@@ -1,7 +1,7 @@
 # gpui
 
 > [!NOTE]
-> It adds a **Liquid Glass** backdrop shader (`Styled::liquid_glass` with refraction, 7-band chromatic dispersion, vibrancy, and directional rim highlight) to GPUI's Windows DirectX renderer, ported from [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0).
+> It adds a **Liquid Glass** backdrop shader (`Styled::liquid_glass` with bevel refraction, lens zoom, 7-tap chromatic dispersion, gain/vibrancy, and key/fill rim highlight) to GPUI's Windows DirectX renderer, ported from [0kzh/glisse](https://github.com/0kzh/glisse) (MIT).
 > Run the interactive demo with: `cargo run -p gpui --example liquid_glass`
 
 [Sonora](https://github.com/sonorahq/sonora)'s fork of [GPUI](https://github.com/zed-industries/zed),
@@ -56,4 +56,4 @@ the GPU-accelerated UI framework behind Zed. Everything below works on wgpu, Met
 
 ## Licence
 
-Apache-2.0, inherited from Zed and Sonora. The ported Liquid Glass shader code from [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) is also licensed under Apache-2.0. See `LICENSE` and `NOTICE`.
+Apache-2.0, inherited from Zed and Sonora. The ported Liquid Glass shader code from [0kzh/glisse](https://github.com/0kzh/glisse) is licensed under the MIT License (Copyright (c) 2026 Kelvin Zhang). See `LICENSE` and `NOTICE`.

@@ -1426,21 +1426,23 @@ pub struct Backdrop {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
-    /// Width of the refractive lens rim in scaled pixels. Zero disables liquid glass refraction.
+    /// Width of the refractive lens bevel in scaled pixels (`depth`). Zero disables bevel bend.
     pub refraction_height: f32,
-    /// Strength of the lens refraction displacement in scaled pixels.
+    /// Strength of the lens refraction pull at the rim in scaled pixels (`bend`).
     pub refraction_amount: f32,
-    /// Radial depth curvature blend (0 = flat edge normal, 1 = spherical lens depth).
-    pub depth_effect: f32,
-    /// 7-tap spectral chromatic aberration strength (0 = disabled).
+    /// Lens magnification factor (`zoom`, 0 or 1 = unchanged, >1 magnifies, <1 minifies).
+    pub zoom: f32,
+    /// 7-tap spectral chromatic dispersion strength (`dispersion`; `split = 0.2 * dispersion`, 0 = disabled).
     pub chromatic_aberration: f32,
     /// Saturation multiplier (0 or 1 = unchanged, e.g. 1.5 for vibrancy).
     pub vibrancy: f32,
-    /// Directional rim specular highlight intensity (0 = disabled).
+    /// Highlight-clamped brightness gain before saturation (0 or 1 = unchanged).
+    pub gain: f32,
+    /// Directional key/fill rim highlight intensity (0 = disabled).
     pub highlight_intensity: f32,
-    /// Highlight light direction angle in radians.
+    /// Key/fill highlight light direction angle in radians.
     pub highlight_angle: f32,
-    /// Highlight rim thickness in scaled pixels.
+    /// Rim highlight crisp edge line width in scaled pixels.
     pub highlight_width: f32,
 }
 
