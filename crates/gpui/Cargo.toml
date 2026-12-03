@@ -54,6 +54,16 @@ hot-reload = [
     "dep:smol",
     "dep:subsecond",
 ]
+custom-shaders = ["dep:naga"]
+gif = ["image/gif"]
+svg-text = [
+    "dep:ttf-parser",
+    "dep:regex",
+    "resvg/text",
+    "resvg/system-fonts",
+    "resvg/memmap-fonts",
+]
+svg-raster-images = ["resvg/raster-images"]
 
 [lib]
 path = "src/gpui.rs"
@@ -89,12 +99,12 @@ chrono = { workspace = true, default-features = true }
 profiling.workspace = true
 rand = { workspace = true, features = ["small_rng", "thread_rng"] }
 raw-window-handle.workspace = true
-regex = { workspace = true, default-features = true }
+regex = { workspace = true, default-features = true, optional = true }
 refineable.workspace = true
 scheduler.workspace = true
 resvg.workspace = true
 usvg.workspace = true
-ttf-parser = "0.25"
+ttf-parser = { version = "0.25", optional = true }
 schemars = { workspace = true, features = ["derive"] }
 seahash = "4.1"
 serde = { workspace = true, features = ["derive"] }
@@ -118,7 +128,7 @@ gpui_util.workspace = true
 hdrhistogram = { workspace = true, optional = true }
 waker-fn = "1.2.0"
 lyon = "1.0"
-naga = { workspace = true, features = ["wgsl-in"] }
+naga = { workspace = true, features = ["wgsl-in"], optional = true }
 pin-project = "1.1.10"
 spin.workspace = true
 url.workspace = true
@@ -148,7 +158,7 @@ uuid = { workspace = true, features = ["js"] }
 
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-naga = { workspace = true, features = ["wgsl-in", "msl-out"] }
+naga = { workspace = true, features = ["wgsl-in", "msl-out"], optional = true }
 objc2-core-foundation.workspace = true
 objc2-core-video = { workspace = true, features = ["CVPixelBuffer"] }
 
@@ -165,7 +175,7 @@ libc.workspace = true
 
 
 [target.'cfg(target_os = "windows")'.dependencies]
-naga = { workspace = true, features = ["wgsl-in", "hlsl-out"] }
+naga = { workspace = true, features = ["wgsl-in", "hlsl-out"], optional = true }
 windows = { workspace = true, features = [
     "Win32_System_Power",
     "Win32_System_RemoteDesktop",

@@ -11,12 +11,12 @@
 //! DirectX translate it with naga, which is also what validates it at registration.
 
 use crate::{Hsla, Rgba, SharedString};
+#[cfg(feature = "custom-shaders")]
 use collections::FxHashMap;
 use parking_lot::RwLock;
-use std::{
-    hash::{Hash, Hasher},
-    sync::{Arc, LazyLock},
-};
+#[cfg(feature = "custom-shaders")]
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, LazyLock};
 
 /// The WGSL every custom shader is appended to. It declares the bindings, the vertex and
 /// fragment entry points, `ShaderInput` and the helpers a shader may call.
@@ -183,6 +183,7 @@ impl ShaderProgram {
     }
 
     /// Parses and validates the module with the storage buffer transport.
+    #[cfg(feature = "custom-shaders")]
     pub fn module(&self) -> Result<(naga::Module, naga::valid::ModuleInfo), ShaderError> {
         parse(&self.label, &self.compose(SHADER_STORAGE_TRANSPORT))
     }
@@ -192,59 +193,66 @@ impl ShaderProgram {
     /// both stages.
     #[cfg(any(target_os = "macos", target_os = "ios", test))]
     pub fn to_msl(&self) -> Result<MslShader, ShaderError> {
-        use naga::back::msl;
+        #[cfg(not(feature = "custom-shaders"))]
+        {
+            return Err(self.error("custom-shaders feature is disabled".to_string()));
+        }
+        #[cfg(feature = "custom-shaders")]
+        {
+            use naga::back::msl;
 
-        let (module, info) = self.module()?;
-        let resources = msl::EntryPointResources {
-            resources: [
-                (
-                    naga::ResourceBinding {
-                        group: 0,
-                        binding: 0,
-                    },
-                    msl::BindTarget {
-                        buffer: Some(MslShader::GLOBALS_BUFFER as u8),
-                        ..Default::default()
-                    },
-                ),
-                (
-                    naga::ResourceBinding {
-                        group: 1,
-                        binding: 0,
-                    },
-                    msl::BindTarget {
-                        buffer: Some(MslShader::INSTANCES_BUFFER as u8),
-                        ..Default::default()
-                    },
-                ),
-            ]
-            .into_iter()
-            .collect(),
-            immediates_buffer: None,
-            sizes_buffer: Some(MslShader::SIZES_BUFFER as u8),
-        };
-        let options = msl::Options {
-            lang_version: (2, 1),
-            per_entry_point_map: [SHADER_VERTEX_ENTRY, SHADER_FRAGMENT_ENTRY]
+            let (module, info) = self.module()?;
+            let resources = msl::EntryPointResources {
+                resources: [
+                    (
+                        naga::ResourceBinding {
+                            group: 0,
+                            binding: 0,
+                        },
+                        msl::BindTarget {
+                            buffer: Some(MslShader::GLOBALS_BUFFER as u8),
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        naga::ResourceBinding {
+                            group: 1,
+                            binding: 0,
+                        },
+                        msl::BindTarget {
+                            buffer: Some(MslShader::INSTANCES_BUFFER as u8),
+                            ..Default::default()
+                        },
+                    ),
+                ]
                 .into_iter()
-                .map(|entry| (entry.to_string(), resources.clone()))
                 .collect(),
-            fake_missing_bindings: false,
-            ..Default::default()
-        };
-        let pipeline = msl::PipelineOptions {
-            vertex_pulling_transform: false,
-            ..Default::default()
-        };
-        let (source, translation) = msl::write_string(&module, &info, &options, &pipeline)
-            .map_err(|error| self.error(format!("translating to MSL failed: {error}")))?;
-        let (vertex_entry, fragment_entry) =
-            self.entry_names(&module, translation.entry_point_names, "MSL")?;
-        Ok(MslShader {
-            source,
-            vertex_entry,
-            fragment_entry,
-        })
+                immediates_buffer: None,
+                sizes_buffer: Some(MslShader::SIZES_BUFFER as u8),
+            };
+            let options = msl::Options {
+                lang_version: (2, 1),
+                per_entry_point_map: [SHADER_VERTEX_ENTRY, SHADER_FRAGMENT_ENTRY]
+                    .into_iter()
+                    .map(|entry| (entry.to_string(), resources.clone()))
+                    .collect(),
+                fake_missing_bindings: false,
+                ..Default::default()
+            };
+            let pipeline = msl::PipelineOptions {
+                vertex_pulling_transform: false,
+                ..Default::default()
+            };
+            let (source, translation) = msl::write_string(&module, &info, &options, &pipeline)
+                .map_err(|error| self.error(format!("translating to MSL failed: {error}")))?;
+            let (vertex_entry, fragment_entry) =
+                self.entry_names(&module, translation.entry_point_names, "MSL")?;
+            Ok(MslShader {
+                source,
+                vertex_entry,
+                fragment_entry,
+            })
+        }
     }
 
     /// Translates the shader to HLSL for shader model 5.0. The globals are bound at constant
@@ -254,56 +262,66 @@ impl ShaderProgram {
     /// so drawing a custom shader leaves those bindings alone.
     #[cfg(any(target_os = "windows", test))]
     pub fn to_hlsl(&self) -> Result<HlslShader, ShaderError> {
-        use naga::back::hlsl;
+        #[cfg(not(feature = "custom-shaders"))]
+        {
+            return Err(self.error("custom-shaders feature is disabled".to_string()));
+        }
+        #[cfg(feature = "custom-shaders")]
+        {
+            use naga::back::hlsl;
 
-        let (module, info) = self.module()?;
-        let target = |register| hlsl::BindTarget {
-            space: 0,
-            register,
-            ..Default::default()
-        };
-        let options = hlsl::Options {
-            shader_model: hlsl::ShaderModel::V5_0,
-            binding_map: [
-                (
-                    naga::ResourceBinding {
-                        group: 0,
-                        binding: 0,
-                    },
-                    target(HlslShader::GLOBALS_REGISTER),
-                ),
-                (
-                    naga::ResourceBinding {
-                        group: 1,
-                        binding: 0,
-                    },
-                    target(HlslShader::INSTANCES_REGISTER),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-            fake_missing_bindings: false,
-            special_constants_binding: Some(target(HlslShader::CONSTANTS_REGISTER)),
-            ..Default::default()
-        };
-        let mut source = String::new();
-        let pipeline = hlsl::PipelineOptions::default();
-        let mut writer = hlsl::Writer::new(&mut source, &options, &pipeline);
-        let reflection = writer
-            .write(&module, &info, None)
-            .map_err(|error| self.error(format!("translating to HLSL failed: {error}")))?;
-        let (vertex_entry, fragment_entry) =
-            self.entry_names(&module, reflection.entry_point_names, "HLSL")?;
-        Ok(HlslShader {
-            source: constant_buffers_for_shader_model_5(&source),
-            vertex_entry,
-            fragment_entry,
-        })
+            let (module, info) = self.module()?;
+            let target = |register| hlsl::BindTarget {
+                space: 0,
+                register,
+                ..Default::default()
+            };
+            let options = hlsl::Options {
+                shader_model: hlsl::ShaderModel::V5_0,
+                binding_map: [
+                    (
+                        naga::ResourceBinding {
+                            group: 0,
+                            binding: 0,
+                        },
+                        target(HlslShader::GLOBALS_REGISTER),
+                    ),
+                    (
+                        naga::ResourceBinding {
+                            group: 1,
+                            binding: 0,
+                        },
+                        target(HlslShader::INSTANCES_REGISTER),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+                fake_missing_bindings: false,
+                special_constants_binding: Some(target(HlslShader::CONSTANTS_REGISTER)),
+                ..Default::default()
+            };
+            let mut source = String::new();
+            let pipeline = hlsl::PipelineOptions::default();
+            let mut writer = hlsl::Writer::new(&mut source, &options, &pipeline);
+            let reflection = writer
+                .write(&module, &info, None)
+                .map_err(|error| self.error(format!("translating to HLSL failed: {error}")))?;
+            let (vertex_entry, fragment_entry) =
+                self.entry_names(&module, reflection.entry_point_names, "HLSL")?;
+            Ok(HlslShader {
+                source: constant_buffers_for_shader_model_5(&source),
+                vertex_entry,
+                fragment_entry,
+            })
+        }
     }
 
     /// The names the vertex and fragment entry points were written under, which a backend may
     /// change to stay clear of its reserved words.
-    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows", test))]
+    #[cfg(all(
+        feature = "custom-shaders",
+        any(target_os = "macos", target_os = "ios", target_os = "windows", test)
+    ))]
     fn entry_names<E: std::fmt::Display>(
         &self,
         module: &naga::Module,
@@ -387,7 +405,7 @@ impl HlslShader {
 
 /// Rewrites the `ConstantBuffer<T>` declarations naga emits, which need shader model 5.1, as
 /// `cbuffer` blocks that shader model 5.0 compiles to the same layout.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(all(feature = "custom-shaders", any(target_os = "windows", test)))]
 fn constant_buffers_for_shader_model_5(source: &str) -> String {
     let mut output = String::with_capacity(source.len());
     for line in source.lines() {
@@ -426,6 +444,7 @@ fn compose(transport: &str, wgsl: &str) -> String {
     source
 }
 
+#[cfg(feature = "custom-shaders")]
 fn parse(
     label: &SharedString,
     source: &str,
@@ -453,10 +472,20 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(Registry::default);
 #[derive(Default)]
 struct Registry {
     programs: RwLock<Vec<Arc<ShaderProgram>>>,
+    #[cfg(feature = "custom-shaders")]
     by_source: RwLock<FxHashMap<u64, Vec<ShaderId>>>,
 }
 
 impl Registry {
+    #[cfg(not(feature = "custom-shaders"))]
+    fn register(&self, source: ShaderSource) -> Result<ShaderId, ShaderError> {
+        Err(ShaderError {
+            label: source.label,
+            message: "custom-shaders feature is disabled".to_string(),
+        })
+    }
+
+    #[cfg(feature = "custom-shaders")]
     fn register(&self, source: ShaderSource) -> Result<ShaderId, ShaderError> {
         let key = {
             let mut hasher = collections::FxHasher::default();
@@ -489,10 +518,12 @@ impl Registry {
         Ok(id)
     }
 
+    #[cfg(feature = "custom-shaders")]
     fn find(&self, key: u64, wgsl: &str) -> Option<ShaderId> {
         self.find_locked(&self.by_source.read(), key, wgsl)
     }
 
+    #[cfg(feature = "custom-shaders")]
     fn find_locked(
         &self,
         by_source: &FxHashMap<u64, Vec<ShaderId>>,
@@ -510,8 +541,10 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "custom-shaders")]
     use super::*;
 
+    #[cfg(feature = "custom-shaders")]
     const GRADIENT: &str = r#"
         fn shade(input: ShaderInput) -> vec4<f32> {
             let tone = bayer(vec2<u32>(input.frag_coord), 3u) * 0.1 + value_noise(input.uv * 4.0);
@@ -520,6 +553,7 @@ mod tests {
         }
     "#;
 
+    #[cfg(feature = "custom-shaders")]
     #[test]
     fn registering_the_same_source_twice_returns_one_shader() {
         // The registry is shared by every test in the process, so a source another test also
@@ -531,6 +565,7 @@ mod tests {
         assert_eq!(first.label(), "gradient");
     }
 
+    #[cfg(feature = "custom-shaders")]
     #[test]
     fn invalid_sources_are_reported_not_registered() {
         let missing = Shader::new(ShaderSource::new("missing", "fn other() {}")).unwrap_err();
@@ -545,6 +580,7 @@ mod tests {
         assert!(!mistyped.message.is_empty());
     }
 
+    #[cfg(feature = "custom-shaders")]
     #[test]
     fn shaders_translate_to_msl_and_hlsl() {
         let shader = Shader::new(ShaderSource::new("translated", GRADIENT)).unwrap();
